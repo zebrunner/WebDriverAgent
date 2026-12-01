@@ -33,7 +33,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-      - uses: maxim-lobanov/setup-xcode@v1
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: "${{ env.XCODE_VERSION }}"
       - name: Create a zip file of WebDriverAgentRunner-Runner.app for iOS
@@ -55,12 +55,12 @@ jobs:
           ZIP_PKG_NAME: "${{ env.ZIP_PKG_NAME_TVOS }}"
 
       - name: Upload the built generic app package for iOS
-        uses: actions/upload-artifact@master
+        uses: actions/upload-artifact@v7
         with:
           name: "${{ env.PKG_NAME_IOS }}"
           path: "${{ env.ZIP_PKG_NAME_IOS }}"
       - name: Upload the built generic app package for tvOS
-        uses: actions/upload-artifact@master
+        uses: actions/upload-artifact@v7
         with:
           name: "${{ env.PKG_NAME_TVOS }}"
           path: "${{ env.ZIP_PKG_NAME_TVOS }}"
@@ -88,7 +88,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-      - uses: maxim-lobanov/setup-xcode@v1
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: "${{ env.XCODE_VERSION }}"
       - name: Create a zip of WebDriverAgentRunner${{ matrix.target }} for simulator for ${{ matrix.arch }}
@@ -101,7 +101,7 @@ jobs:
           DERIVED_DATA_PATH: wda_build
           WD: wda_build/Build/Products/${{ matrix.simulator_name }}
       - name: Upload the built generic app package for WebDriverAgentRunner${{ matrix.target }} with ${{ matrix.arch }}
-        uses: actions/upload-artifact@master
+        uses: actions/upload-artifact@v7
         with:
           name: "WebDriverAgentRunner${{ matrix.target }}-Build-Sim-${{ matrix.arch }}"
           path: "WebDriverAgentRunner${{ matrix.target }}-Build-Sim-${{ matrix.arch }}.zip"
