@@ -55,12 +55,15 @@ Usage: bash Scripts/zebrunner-build.sh [--option value | --option=value]
   --tv-model              Apple TV simulator name [default: ${DEFAULT_TV_MODEL:-not set}]
   --ios-version           iOS simulator version [default: ${DEFAULT_IOS_VERSION:-not set}]
   --tv-version            tvOS simulator version [default: ${DEFAULT_TV_VERSION:-not set}]
-  --extra-xc-args         Extra xcodebuild arguments without spaces in values [default: ${DEFAULT_EXTRA_XC_ARGS:-none}]
+  --extra-xc-args         Extra xcodebuild arguments without spaces in values, none for no arguments [default: ${DEFAULT_EXTRA_XC_ARGS:-none}]
   --package               ipa | zip, archive of runner builds [default: ${DEFAULT_PACKAGE:-ipa for devices, zip for simulators}]
   --yes, -y               Start the build without confirmation
   --help                  Show this help
 
 Missing values are requested interactively; Enter accepts the displayed default.
+With --yes, or stdin that is not a terminal (CI), the displayed defaults are taken
+without a prompt; only a required value without a default (e.g. TEAM_ID for a signed
+device build) must be passed.
 
 Edit DEFAULT_* at the top of this script to change defaults.
 
@@ -114,11 +117,23 @@ while (($#)); do
   printf -v "$name" '%s' "$value"
 done
 
+# Without a terminal or with --yes nothing is requested: the defaults are taken.
+INTERACTIVE="no"
+[[ "$YES" == yes || ! -t 0 ]] || INTERACTIVE="yes"
+
+option_of() {
+  printf -- '--%s' "$(printf '%s' "$1" | tr '[:upper:]_' '[:lower:]-')"
+}
+
 prompt_value() {
   local name="$1" description="$2" default_name="DEFAULT_$1" value
   local default="${!default_name}"
+  if [[ "$INTERACTIVE" == no ]]; then
+    printf -v "$name" '%s' "$default"
+    return 0
+  fi
   read -r -p "$name - $description [${default:-not set}]: " value \
-    || fail "No input for $name. Pass --$(printf '%s' "$name" | tr '[:upper:]_' '[:lower:]-') or use interactive input."
+    || fail "No input for $name. Pass $(option_of "$name") or use interactive input."
   printf -v "$name" '%s' "${value:-$default}"
 }
 
@@ -127,6 +142,7 @@ require_value() {
   shift 2
   while [[ -z "${!name:-}" ]]; do
     prompt_value "$name" "$description${*:+ ($*)}"
+    [[ -n "${!name:-}" || "$INTERACTIVE" == yes ]] || fail "$name is required and has no default. Pass $(option_of "$name")."
     [[ -n "${!name:-}" ]] || echo "$name is required; no default is configured." >&2
   done
   [[ $# -gt 0 ]] || return 0
@@ -201,7 +217,8 @@ if [[ "$CODE_SIGN" == yes && ( "$SDK" == device || "$SDK" == tv_device ) ]]; the
   export SIGNING_IDENTITY
 fi
 
-[[ "${EXTRA_XC_ARGS+x}" ]] || prompt_value EXTRA_XC_ARGS "Optional build settings; Enter keeps the default (empty means none)"
+[[ "${EXTRA_XC_ARGS+x}" ]] || prompt_value EXTRA_XC_ARGS "Optional build settings; Enter keeps the default (empty or none means none)"
+[[ "$EXTRA_XC_ARGS" != none ]] || EXTRA_XC_ARGS=""
 XC_ARGS="$SIGN_ARGS"
 [[ "$ACTION" == analyze ]] || XC_ARGS="${XC_ARGS:+$XC_ARGS }$FAST_BUILD_ARGS"
 # build.sh quotes this path literally, so reports would miss the ./clang directory it checks.

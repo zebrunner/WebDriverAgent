@@ -47,10 +47,9 @@ The minimum supported OS is iOS 15.0 and tvOS 15.0 (`IPHONEOS_DEPLOYMENT_TARGET`
 ```bash
 # Real iOS devices, signed (see Signing)
 bash Scripts/zebrunner-build.sh --target runner --sdk device --dest generic \
-  --code-sign yes --team-id ABCDE12345 --bundle-id= --provisioning-updates no --extra-xc-args= --yes
+  --code-sign yes --team-id ABCDE12345 --yes
 # iOS simulators (Any Simulator)
-bash Scripts/zebrunner-build.sh --target runner --sdk sim --dest iphone \
-  --iphone-model= --ios-version= --code-sign no --extra-xc-args= --yes
+bash Scripts/zebrunner-build.sh --target runner --sdk sim --dest iphone --code-sign no --yes
 ```
 
 | Option | Values | Default |
@@ -65,11 +64,11 @@ bash Scripts/zebrunner-build.sh --target runner --sdk sim --dest iphone \
 | `--provisioning-updates` | `yes` lets Xcode register IDs and create profiles on the Apple Developer portal, `no` | `no` |
 | `--iphone-model`, `--ipad-model`, `--tv-model` | simulator name, optional for `build` | none |
 | `--ios-version`, `--tv-version` | simulator OS version, optional for `build` | none |
-| `--extra-xc-args` | extra `xcodebuild` arguments | none |
+| `--extra-xc-args` | extra `xcodebuild` arguments, `none` or empty for none | none |
 | `--package` | `ipa` (devices only), `zip` | `ipa` for devices, `zip` for simulators |
 | `--yes`, `-y` | start without the confirmation prompt | prompt |
 
-Options can also be set as environment variables (`TARGET=runner`, ...); arguments take precedence, missing values are requested interactively and the defaults are the `DEFAULT_*` values at the top of the script. Before the build the script prints the command and asks for confirmation, unless `--yes` is passed or stdin is not a terminal (CI). `bash Scripts/zebrunner-build.sh --help` describes the valid combinations.
+Options can also be set as environment variables (`TARGET=runner`, ...); arguments take precedence, missing values are requested interactively and the defaults are the `DEFAULT_*` values at the top of the script. With `--yes`, or when stdin is not a terminal (CI, `< /dev/null`), nothing is requested: the missing values take their defaults (the action `build`, the bundle ID of the project, no extra arguments, Any Simulator for a simulator build), and only a required value without a default fails, e.g. `--team-id` of a signed device build or the simulator of a test. Before the build the script prints the command and asks for confirmation, unless `--yes` is passed or stdin is not a terminal (CI). `bash Scripts/zebrunner-build.sh --help` describes the valid combinations.
 
 `build` of `runner` and `tv_runner` writes to `bundles/` (ignored by git):
 
