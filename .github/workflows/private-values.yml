@@ -1,0 +1,20 @@
+---
+# The values of the zebrunner device farms (the secret MCLOUD_PRIVATE_PATTERNS) are kept out of the files, the commits
+# and the pull requests of this fork: the reusable job of zebrunner/mcloud-conventions (README.md#the-private-values).
+name: private-values
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  private-values:
+    uses: zebrunner/mcloud-conventions/.github/workflows/private-values.yml@v1
+    secrets:
+      patterns: ${{ secrets.MCLOUD_PRIVATE_PATTERNS }}
