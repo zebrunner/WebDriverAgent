@@ -5,6 +5,6 @@ on:
 
 jobs:
   lint:
-    uses: appium/appium-workflows/.github/workflows/pr-title.yml@main
+    uses: appium/appium-workflows/.github/workflows/pr-title.yml@63f742fb71caf6d29345b0d565c54d0b8a5a920c # main
     with:
       config-preset: angular

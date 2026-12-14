@@ -38,7 +38,7 @@
 
 - (BOOL)startWithError:(NSError **)error
 {
-  if (![self.listeningSocket acceptOnPort:self.port error:error]) {
+  if (![self.listeningSocket acceptOnInterface:self.interface port:self.port error:error]) {
     return NO;;
   }
 
@@ -72,6 +72,11 @@
 - (void)socket:(GCDAsyncSocket *)sock didReadData:(NSData *)data withTag:(long)tag
 {
   [self.delegate didClientSendData:sock];
+}
+
+- (void)socket:(GCDAsyncSocket *)sock didWriteDataWithTag:(long)tag
+{
+  [self.delegate didClientWriteData:sock withTag:tag];
 }
 
 - (void)socketDidDisconnect:(GCDAsyncSocket *)sock withError:(NSError *)err

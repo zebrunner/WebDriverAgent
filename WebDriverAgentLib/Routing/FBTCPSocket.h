@@ -33,12 +33,26 @@ NS_ASSUME_NONNULL_BEGIN
  */
 - (void)didClientDisconnect:(GCDAsyncSocket *)client;
 
+/**
+ The callback which is fired when a data write to a connected client is completed
+
+ @param client The client, which the data has been written to
+ @param tag The tag of the completed write
+ */
+- (void)didClientWriteData:(GCDAsyncSocket *)client withTag:(long)tag;
+
 @end
 
 
 @interface FBTCPSocket : NSObject
 
 @property (nullable, nonatomic) id<FBTCPSocketDelegate> delegate;
+
+/**
+ The address of the interface to listen on (e.g. @"127.0.0.1"), nil listens on all the interfaces.
+ It must be set before the socket is started
+ */
+@property (nullable, nonatomic, copy) NSString *interface;
 
 /**
  Creates TCP socket isntance which is going to be started on the specified port
