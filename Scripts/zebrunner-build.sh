@@ -298,17 +298,39 @@ fi
 [[ -n "$ARCHIVE_PATH" ]] || { echo "$ACTION succeeded."; exit 0; }
 
 # Simulator runtimes do not include XCTest, and xcodebuild only supplies it via DYLD_FRAMEWORK_PATH
-# when it launches tests itself. Embed XCTest and its dependencies so `simctl launch` works.
-embed_xctest() {
-  local developer="$1" queue=("$BUNDLE/${BUNDLE%.app}") bin dep top dir src
+# when it launches tests itself: embed XCTest and its dependencies so `simctl launch` works. A device build
+# has XCTest embedded by Xcode, but not all of its dependencies: XCTestCore and Testing of Xcode 26 link
+# lib_TestingInterop.dylib, which devices before iOS 17 do not have (dyld stops the runner at launch,
+# "Library not loaded: @rpath/lib_TestingInterop.dylib"). Embed every missing @rpath dependency of the
+# runner, its test bundle and the embedded frameworks from the platform of this Xcode, and the Foundation
+# overlay of Swift Testing like the test runner of Xcode: the runner always uses one consistent set of this
+# Xcode, on every iOS version. EMBEDDED lists what was added.
+EMBEDDED=()
+embed_test_libraries() {
+  local developer="$1" queue=("$BUNDLE/${BUNDLE%.app}") bin dep top dir src item
   for bin in "$BUNDLE"/PlugIns/*.xctest; do queue+=("$bin/$(basename "$bin" .xctest)"); done
   mkdir -p "$BUNDLE/Frameworks"
+  for item in "$BUNDLE"/Frameworks/*; do
+    case "$item" in
+      *.framework) queue+=("$item/$(basename "$item" .framework)") ;;
+      *.dylib) queue+=("$item") ;;
+    esac
+  done
   # Xcode's own test runner also embeds XCUnit, although nothing links it.
-  [[ ! -d "$developer/Library/PrivateFrameworks/XCUnit.framework" ]] \
-    || cp -R "$developer/Library/PrivateFrameworks/XCUnit.framework" "$BUNDLE/Frameworks/"
+  if [[ -d "$developer/Library/PrivateFrameworks/XCUnit.framework" && ! -e "$BUNDLE/Frameworks/XCUnit.framework" ]]; then
+    cp -R "$developer/Library/PrivateFrameworks/XCUnit.framework" "$BUNDLE/Frameworks/"
+    EMBEDDED+=("XCUnit.framework")
+  fi
+  if [[ -e "$BUNDLE/Frameworks/Testing.framework" && ! -e "$BUNDLE/Frameworks/_Testing_Foundation.framework" \
+    && -d "$developer/Library/Frameworks/_Testing_Foundation.framework" ]]; then
+    cp -R "$developer/Library/Frameworks/_Testing_Foundation.framework" "$BUNDLE/Frameworks/"
+    EMBEDDED+=("_Testing_Foundation.framework")
+    queue+=("$BUNDLE/Frameworks/_Testing_Foundation.framework/_Testing_Foundation")
+  fi
   while ((${#queue[@]})); do
     bin="${queue[0]}"
     queue=("${queue[@]:1}")
+    [[ -f "$bin" ]] || continue
     for dep in $(otool -L "$bin" | awk '/^\t@rpath\// {print $1}'); do
       dep="${dep#@rpath/}"
       top="${dep%%/*}"
@@ -320,6 +342,7 @@ embed_xctest() {
       # Project frameworks such as WebDriverAgentLib are already embedded by Xcode.
       [[ -n "$src" ]] || continue
       cp -R "$src" "$BUNDLE/Frameworks/"
+      EMBEDDED+=("$top")
       queue+=("$BUNDLE/Frameworks/$dep")
     done
   done
@@ -327,18 +350,40 @@ embed_xctest() {
   find "$BUNDLE/Frameworks" -depth \( -name Headers -o -name Modules \) -exec rm -rf {} +
 }
 
+# resign_embedded: a signed device build signs what embed_test_libraries added with the certificate of the
+# app, then the app again (its seal covers the files of Frameworks), keeping its identifier and entitlements.
+resign_embedded() {
+  local certs identity item
+  ((${#EMBEDDED[@]})) && [[ -f "$BUNDLE/embedded.mobileprovision" ]] || return 0
+  certs="$(mktemp -d)"
+  (cd "$certs" && codesign -d --extract-certificates "$OLDPWD/$BUNDLE" >/dev/null 2>&1) \
+    || fail "Cannot read the signature of $BUNDLE to sign the embedded test libraries."
+  identity="$(openssl x509 -inform DER -in "$certs/codesign0" -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')"
+  rm -rf "$certs"
+  [[ "$identity" =~ ^[0-9A-F]{40}$ ]] || fail "Cannot find the certificate of $BUNDLE."
+  for item in "${EMBEDDED[@]}"; do
+    codesign --force --sign "$identity" --timestamp=none "$BUNDLE/Frameworks/$item" >/dev/null \
+      || fail "Cannot sign $BUNDLE/Frameworks/$item."
+  done
+  codesign --force --sign "$identity" --timestamp=none --generate-entitlement-der \
+    --preserve-metadata=identifier,entitlements,flags "$BUNDLE" >/dev/null || fail "Cannot sign $BUNDLE again."
+  codesign --verify --deep --strict "$BUNDLE" || fail "The signature of $BUNDLE is not valid after embedding the test libraries."
+}
+
 case "$SDK" in
-  sim) PLATFORM=iphonesimulator; SIM_PLATFORM=iPhoneSimulator ;;
-  device) PLATFORM=iphoneos ;;
-  tv_sim) PLATFORM=appletvsimulator; SIM_PLATFORM=AppleTVSimulator ;;
-  tv_device) PLATFORM=appletvos ;;
+  sim) PLATFORM=iphonesimulator; PLATFORM_DIR=iPhoneSimulator ;;
+  device) PLATFORM=iphoneos; PLATFORM_DIR=iPhoneOS ;;
+  tv_sim) PLATFORM=appletvsimulator; PLATFORM_DIR=AppleTVSimulator ;;
+  tv_device) PLATFORM=appletvos; PLATFORM_DIR=AppleTVOS ;;
 esac
 BUNDLE="WebDriverAgentRunner-Runner.app"
 [[ "$TARGET" != tv_runner ]] || BUNDLE="WebDriverAgentRunner_tvOS-Runner.app"
 
 cd "$DERIVED_DATA_PATH/Build/Products/Debug-$PLATFORM"
 [[ -d "$BUNDLE" ]] || fail "App bundle not found: $PWD/$BUNDLE"
-[[ -z "${SIM_PLATFORM:-}" ]] || embed_xctest "$(xcode-select -p)/Platforms/$SIM_PLATFORM.platform/Developer"
+embed_test_libraries "$(xcode-select -p)/Platforms/$PLATFORM_DIR.platform/Developer"
+((${#EMBEDDED[@]} == 0)) || echo "Embedded from Xcode $XCODE_VERSION: ${EMBEDDED[*]}"
+resign_embedded
 xattr -cr "$BUNDLE"
 mkdir -p "$BUNDLES_DIR"
 rm -f "$ARCHIVE_PATH"

@@ -74,8 +74,10 @@ Options can also be set as environment variables (`TARGET=runner`, ...); argumen
 
 | SDK | File | Content | Use |
 | --- | --- | --- | --- |
-| `device`, `tv_device` | `WebDriverAgentRunner-Runner-<sdk>-<Xcode version>.ipa` | `Payload/WebDriverAgentRunner-Runner.app` (`WebDriverAgentRunner_tvOS-Runner.app` for tvOS) | `WDA_FILE` of a real device (default `/tmp/zebrunner/WebDriverAgent.ipa`), must be signed |
+| `device`, `tv_device` | `WebDriverAgentRunner-Runner-<sdk>-<Xcode version>.ipa` | `Payload/WebDriverAgentRunner-Runner.app` (`WebDriverAgentRunner_tvOS-Runner.app` for tvOS), with the test libraries of this Xcode that Xcode does not embed (see below) | `WDA_FILE` of a real device (default `/tmp/zebrunner/WebDriverAgent.ipa`), must be signed |
 | `sim`, `tv_sim` | `WebDriverAgentRunner-Runner-<sdk>-<Xcode version>.zip` | the `.app` at the root, with XCTest of this Xcode embedded for `simctl launch` | `WDA_FILE` of a simulator |
+
+XCTest of the runner comes from Xcode, and XCTestCore and Testing of Xcode 26 link `lib_TestingInterop.dylib`, which devices before iOS 17 do not have: without it dyld stops the runner at its launch (`Library not loaded: @rpath/lib_TestingInterop.dylib`, the connector only sees that WebDriverAgent does not answer). The script embeds every `@rpath` dependency of the runner, its test bundle and its frameworks that is missing in the app, from the platform of the same Xcode (`lib_TestingInterop.dylib`), and the Foundation overlay of Swift Testing (`_Testing_Foundation.framework`) as the test runner of Xcode does, then signs them with the certificate of the app and signs the app again: one consistent set of libraries of this Xcode on every iOS version, the ones of the device are not mixed in. It prints what it embedded (`Embedded from Xcode ...`).
 
 `--package zip` of a device build keeps the `.app` at the root of a `.zip`, as before. Derived data is in `${TMPDIR:-/tmp}/zebrunner-wda-$USER/derivedDataPath` and is cleared before each run; the full output is saved to `build.log` next to it.
 
